@@ -10,6 +10,9 @@ struct DJPersona: Identifiable, Codable, Sendable, Equatable {
     /// Don't remove without replacing both fallback paths.
     let voicePreset: String
     let styleDescriptor: String   // Injected into LLM prompt as persona guidance
+    /// User-chosen Caramel 2 delivery tone. `nil` means automatic: the
+    /// provider guesses a tone from `styleDescriptor`.
+    var caramelTone: CaramelTone? = nil
 }
 
 extension DJPersona {

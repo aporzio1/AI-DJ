@@ -10,6 +10,9 @@ packages:
   FluidAudio:
     url: https://github.com/FluidInference/FluidAudio.git
     exactVersion: 0.13.5
+  mlx-swift:
+    url: https://github.com/ml-explore/mlx-swift.git
+    exactVersion: 0.33.1
 
 settings:
   base:
@@ -35,6 +38,8 @@ targets:
         product: FluidAudio
       - package: sherpa-onnx
         product: sherpa-onnx
+      - package: mlx-swift
+        product: MLX
     preBuildScripts:
       - name: Set CFBundleVersion from build clock
         basedOnDependencyAnalysis: false

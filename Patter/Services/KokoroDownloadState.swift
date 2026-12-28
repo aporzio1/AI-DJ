@@ -22,12 +22,15 @@ final class KokoroDownloadState {
         /// Model files are cached; compiling the CoreML bundles + warming
         /// up + loading the vocab/lexicon. First-segment-after-launch hit.
         case loading
+        /// Caramel 2 (MLX) is loading its 1.37 GB weights into memory.
+        case loadingCaramel
 
         var title: String {
             switch self {
             case .idle:        ""
             case .downloading: "Downloading DJ voice…"
             case .loading:     "Loading DJ voice…"
+            case .loadingCaramel: "Loading DJ voice…"
             }
         }
 
@@ -36,6 +39,7 @@ final class KokoroDownloadState {
             case .idle:        ""
             case .downloading: "Kokoro model (~300 MB) • one time"
             case .loading:     "Warming up the voice model"
+            case .loadingCaramel: "Loading Caramel 2 weights into memory"
             }
         }
     }

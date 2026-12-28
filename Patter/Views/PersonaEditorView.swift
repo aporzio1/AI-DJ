@@ -13,7 +13,10 @@ struct PersonaEditorView: View {
 
     @State private var name: String = ""
     @State private var styleDescriptor: String = ""
+    /// Explicit Caramel 2 tone choice. `nil` = automatic (keyword guess).
+    @State private var caramelTone: CaramelTone?
 
+    private var autoTone: CaramelTone { CaramelTone.guess(forDescriptor: styleDescriptor) }
     private var characterCount: Int { styleDescriptor.count }
     private var isOverLimit: Bool { characterCount > SettingsViewModel.maxStyleDescriptorLength }
     private var isValid: Bool {
@@ -51,6 +54,19 @@ struct PersonaEditorView: View {
                 } footer: {
                     Text("Prompt injected into every DJ segment. Describe tone, personality, and any do's/don'ts. Keep it under \(SettingsViewModel.maxStyleDescriptorLength) characters — longer instructions tend to drift the DJ off-topic.")
                 }
+
+                Section {
+                    Picker("Tone", selection: $caramelTone) {
+                        Text("Automatic (\(autoTone.displayName))").tag(CaramelTone?.none)
+                        ForEach(CaramelTone.allCases, id: \.self) { tone in
+                            Text(tone.displayName).tag(Optional(tone))
+                        }
+                    }
+                } header: {
+                    Text("Caramel 2 Voice Tone")
+                } footer: {
+                    Text("Delivery tone for the on-device Caramel 2 voice. Automatic picks a tone from the instructions above (\(autoTone.displayName) right now). Other voices ignore this setting.")
+                }
             }
             .formStyle(.grouped)
             .navigationTitle(navTitle)
@@ -70,6 +86,7 @@ struct PersonaEditorView: View {
                 if let editing {
                     name = editing.name
                     styleDescriptor = editing.styleDescriptor
+                    caramelTone = editing.caramelTone
                 }
             }
 #if os(macOS)
@@ -82,9 +99,9 @@ struct PersonaEditorView: View {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         guard !trimmedName.isEmpty, !isOverLimit else { return }
         if let editing {
-            vm.updateCustomPersona(id: editing.id, name: trimmedName, styleDescriptor: styleDescriptor)
+            vm.updateCustomPersona(id: editing.id, name: trimmedName, styleDescriptor: styleDescriptor, caramelTone: caramelTone)
         } else {
-            vm.addCustomPersona(name: trimmedName, styleDescriptor: styleDescriptor)
+            vm.addCustomPersona(name: trimmedName, styleDescriptor: styleDescriptor, caramelTone: caramelTone)
         }
         dismiss()
     }

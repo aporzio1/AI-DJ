@@ -353,7 +353,11 @@ actor Producer {
         }
 
         do {
-            let audioURL = try await voice.renderToFile(script: script, voiceIdentifier: currentVoiceIdentifier)
+            let audioURL = try await voice.renderToFile(
+                script: script,
+                voiceIdentifier: currentVoiceIdentifier,
+                tone: CaramelTone.forPersona(persona)
+            )
             Log.voice.debug("DJVoice rendered to \(audioURL.lastPathComponent, privacy: .public)")
             recordOpening(of: script)
             return DJSegment(

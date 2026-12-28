@@ -16,6 +16,7 @@ final class SettingsViewModel {
     var voiceIdentifier: String = ""
     var ttsProvider: TTSProvider = .system
     var edgeVoiceName: String = "en-US-AriaNeural"
+    var caramelVoice: String = CaramelVoice.defaultVoice.rawValue
     var openAIVoice: String = OpenAITTSVoice.alloy.rawValue
     var openAIModel: String = OpenAITTSModel.tts_1.rawValue
     var openAIAPIKey: String = ""   // mirrored in Keychain; this is the in-memory copy for the SecureField
@@ -38,6 +39,7 @@ final class SettingsViewModel {
     private static let openAIVoiceKey = "openAIVoice"
     private static let openAIModelKey = "openAIModel"
     private static let kokoroVoiceKey = "kokoroVoice"
+    private static let caramelVoiceKey = "caramelVoice"
     private static let legacyPersonaKey = "djPersona"         // Phase 1 single-persona storage
     private static let customPersonasKey = "djCustomPersonas"
     private static let activePersonaIDKey = "djActivePersonaID"
@@ -62,6 +64,7 @@ final class SettingsViewModel {
         openAIVoiceKey,
         openAIModelKey,
         kokoroVoiceKey,
+        caramelVoiceKey,
         customPersonasKey,
         activePersonaIDKey
     ]
@@ -166,6 +169,7 @@ final class SettingsViewModel {
         write(openAIVoice, forKey: Self.openAIVoiceKey)
         write(openAIModel, forKey: Self.openAIModelKey)
         write(kokoroVoice, forKey: Self.kokoroVoiceKey)
+        write(caramelVoice, forKey: Self.caramelVoiceKey)
         if let data = try? JSONEncoder().encode(customPersonas) {
             write(data, forKey: Self.customPersonasKey)
         }
@@ -209,6 +213,7 @@ final class SettingsViewModel {
         }
         openAIAPIKey = Keychain.get(KeychainKey.openAIAPIKey) ?? ""
         kokoroVoice = UserDefaults.standard.string(forKey: Self.kokoroVoiceKey) ?? KokoroVoice.defaultVoice.rawValue
+        caramelVoice = UserDefaults.standard.string(forKey: Self.caramelVoiceKey) ?? CaramelVoice.defaultVoice.rawValue
         // Phase 2: load the custom persona list and the active-ID pointer.
         if let data = UserDefaults.standard.data(forKey: Self.customPersonasKey),
            let decoded = try? JSONDecoder().decode([DJPersona].self, from: data) {
@@ -274,12 +279,13 @@ final class SettingsViewModel {
     /// Create a new custom persona and return it. If `activate` is true (the
     /// default), the new persona becomes active immediately.
     @discardableResult
-    func addCustomPersona(name: String, styleDescriptor: String, activate: Bool = true) -> DJPersona {
+    func addCustomPersona(name: String, styleDescriptor: String, caramelTone: CaramelTone? = nil, activate: Bool = true) -> DJPersona {
         let persona = DJPersona(
             id: UUID(),
             name: name,
             voicePreset: DJPersona.default.voicePreset,
-            styleDescriptor: styleDescriptor
+            styleDescriptor: styleDescriptor,
+            caramelTone: caramelTone
         )
         customPersonas.append(persona)
         if activate { activePersonaID = persona.id }
@@ -294,20 +300,22 @@ final class SettingsViewModel {
         addCustomPersona(
             name: source.name + " Copy",
             styleDescriptor: source.styleDescriptor,
+            caramelTone: source.caramelTone,
             activate: activate
         )
     }
 
     /// Edit an existing custom persona. Silently no-ops on built-in IDs —
     /// the editor never opens for those.
-    func updateCustomPersona(id: UUID, name: String, styleDescriptor: String) {
+    func updateCustomPersona(id: UUID, name: String, styleDescriptor: String, caramelTone: CaramelTone?) {
         guard let idx = customPersonas.firstIndex(where: { $0.id == id }) else { return }
         let existing = customPersonas[idx]
         customPersonas[idx] = DJPersona(
             id: existing.id,
             name: name,
             voicePreset: existing.voicePreset,
-            styleDescriptor: styleDescriptor
+            styleDescriptor: styleDescriptor,
+            caramelTone: caramelTone
         )
         saveToUserDefaults()
     }
@@ -341,7 +349,8 @@ final class SettingsViewModel {
                 id: UUID(),
                 name: legacy.name,
                 voicePreset: legacy.voicePreset,
-                styleDescriptor: legacy.styleDescriptor
+                styleDescriptor: legacy.styleDescriptor,
+                caramelTone: legacy.caramelTone
             )
             customPersonas.append(preserved)
             activePersonaID = preserved.id

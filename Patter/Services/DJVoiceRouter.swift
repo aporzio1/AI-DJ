@@ -6,6 +6,7 @@ enum TTSProvider: String, Codable, CaseIterable, Identifiable {
     case kokoro = "kokoro"
     case sherpaKokoro = "sherpa_kokoro"
     case edgeTTS = "edge_tts"
+    case caramel = "caramel"
 
     var id: String { rawValue }
     var displayName: String {
@@ -15,6 +16,7 @@ enum TTSProvider: String, Codable, CaseIterable, Identifiable {
         case .kokoro: "Kokoro (on-device)"
         case .sherpaKokoro: "Kokoro CPU (on-device)"
         case .edgeTTS: "Edge Neural (free cloud)"
+        case .caramel: "Caramel 2 (on-device)"
         }
     }
 }
@@ -28,12 +30,14 @@ final class DJVoiceRouter: DJVoiceProtocol, @unchecked Sendable {
     private let kokoro: KokoroDJVoice
     private let sherpa: SherpaKokoroDJVoice
     let edge: EdgeTTSDJVoice
+    private let caramel: CaramelDJVoice
 
     private let lock = NSLock()
     private var _provider: TTSProvider = .system
     private nonisolated(unsafe) var kokoroStrikes = 0
     private nonisolated(unsafe) var sherpaStrikes = 0
     private nonisolated(unsafe) var edgeStrikes = 0
+    private nonisolated(unsafe) var caramelStrikes = 0
 
     var provider: TTSProvider {
         get { lock.lock(); defer { lock.unlock() }; return _provider }
@@ -44,12 +48,14 @@ final class DJVoiceRouter: DJVoiceProtocol, @unchecked Sendable {
          openAI: OpenAIDJVoice = OpenAIDJVoice(),
          kokoro: KokoroDJVoice = KokoroDJVoice(),
          sherpa: SherpaKokoroDJVoice = SherpaKokoroDJVoice(),
-         edge: EdgeTTSDJVoice = EdgeTTSDJVoice()) {
+         edge: EdgeTTSDJVoice = EdgeTTSDJVoice(),
+         caramel: CaramelDJVoice = CaramelDJVoice()) {
         self.system = system
         self.openAI = openAI
         self.kokoro = kokoro
         self.sherpa = sherpa
         self.edge = edge
+        self.caramel = caramel
     }
 
     func setOpenAIModel(_ model: OpenAITTSModel) {
@@ -64,6 +70,22 @@ final class DJVoiceRouter: DJVoiceProtocol, @unchecked Sendable {
     func removeSherpaModel() throws { try SherpaModel.removeModel() }
     func prepareKokoroModel() async throws { try await kokoro.prepareModel() }
     func removeKokoroModel() async throws { try await kokoro.removeModel() }
+
+    // MARK: - Caramel 2 model management
+
+    var isCaramelModelInstalled: Bool { CaramelModel.isModelInstalled }
+    func prepareCaramelModel(progress: @escaping @Sendable (Double) -> Void) async throws {
+        try await caramel.prepareModel(progress: progress)
+    }
+    func removeCaramelModel() async throws { try await caramel.removeModel() }
+
+    /// Direct Caramel render for the Settings voice preview, bypassing the
+    /// router's fallback so the sample always reflects the Caramel voice.
+    func renderCaramelSample(script: String, voiceIdentifier: String) async throws -> URL {
+        let url = try await caramel.renderToFile(script: script, voiceIdentifier: voiceIdentifier)
+        caramelStrikes = 0
+        return url
+    }
 
     /// Directly render a short sample with the Kokoro provider, ignoring the
     /// currently-active router provider. Used by the Settings voice preview.
@@ -80,6 +102,16 @@ final class DJVoiceRouter: DJVoiceProtocol, @unchecked Sendable {
     }
 
     func renderToFile(script: String, voiceIdentifier: String) async throws -> URL {
+        try await render(script: script, voiceIdentifier: voiceIdentifier, tone: .normal)
+    }
+
+    func renderToFile(script: String, voiceIdentifier: String, tone: CaramelTone) async throws -> URL {
+        try await render(script: script, voiceIdentifier: voiceIdentifier, tone: tone)
+    }
+
+    /// Shared routing body. `tone` only applies to the Caramel 2 provider;
+    /// every other provider ignores it.
+    private func render(script: String, voiceIdentifier: String, tone: CaramelTone) async throws -> URL {
         let active = provider
         switch active {
         case .system:
@@ -139,6 +171,25 @@ final class DJVoiceRouter: DJVoiceProtocol, @unchecked Sendable {
                 }
                 logEngine("SYSTEM voice spoke")
                 return try await system.renderToFile(script: script, voiceIdentifier: fallbackSystemVoice())
+            }
+        case .caramel:
+            // MLX Caramel 2: one 1.37 GB model the user stages from Settings.
+            // Missing model or a runtime failure falls back to the local
+            // floor (Edge → Sherpa → System); two misses and it sits out the
+            // session.
+            if caramelStrikes >= 2 {
+                return try await renderEdgeThenLocal(script: script, voiceIdentifier: voiceIdentifier)
+            }
+            do {
+                let url = try await caramel.renderToFile(script: script, voiceIdentifier: voiceIdentifier, tone: tone)
+                caramelStrikes = 0
+                logEngine("CARAMEL spoke")
+                return url
+            } catch {
+                caramelStrikes += 1
+                logEngine("CARAMEL-FAIL(\(error.localizedDescription)) -> local floor")
+                Log.voice.error("Caramel 2 failed (\(error.localizedDescription, privacy: .public)) — falling back")
+                return try await renderEdgeThenLocal(script: script, voiceIdentifier: voiceIdentifier)
             }
         case .kokoro:
             // Circuit breaker: two init/synth misses and Kokoro sits out the

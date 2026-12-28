@@ -63,6 +63,7 @@ struct RootView: View {
                     }
                     .onChange(of: settings.openAIVoice) { _, _ in applyVoiceSelection() }
                     .onChange(of: settings.kokoroVoice) { _, _ in applyVoiceSelection() }
+                    .onChange(of: settings.caramelVoice) { _, _ in applyVoiceSelection() }
                     .onChange(of: settings.openAIModel) { _, newRaw in
                         if let model = OpenAITTSModel(rawValue: newRaw) {
                             djVoice.setOpenAIModel(model)
@@ -159,6 +160,7 @@ struct RootView: View {
         case .kokoro:  id = settings.kokoroVoice
         case .sherpaKokoro: id = settings.kokoroVoice
         case .edgeTTS: id = ""
+        case .caramel: id = settings.caramelVoice
         }
         Task { await p.updateVoice(id) }
     }

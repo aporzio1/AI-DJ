@@ -64,6 +64,14 @@ struct SettingsView: View {
     @State private var edgePreviewState: KokoroPreviewState = .idle
     @State private var edgePreviewPlayer: AVAudioPlayer?
     @State private var edgeError: String?
+
+    // Caramel 2 (MLX) model management
+    @State private var caramelInstalled: Bool = false
+    @State private var caramelBusy: Bool = false
+    @State private var caramelProgress: Double = 0
+    @State private var caramelError: String?
+    @State private var caramelPreviewState: KokoroPreviewState = .idle
+    @State private var caramelPreviewPlayer: AVAudioPlayer?
     @State private var djLogExport: String = ""
     @State private var djLogURL: URL?
     @State private var feedPendingRemoval: String?
@@ -129,6 +137,7 @@ struct SettingsView: View {
             }
             kokoroModelInstalled = djVoice.isKokoroModelInstalled
             sherpaInstalled = djVoice.isSherpaModelInstalled
+            caramelInstalled = djVoice.isCaramelModelInstalled
         }
         .confirmationDialog(
             "Remove Kokoro model?",
@@ -255,6 +264,8 @@ struct SettingsView: View {
                 edgeRows
             } else if vm.ttsProvider == .sherpaKokoro {
                 sherpaRows
+            } else if vm.ttsProvider == .caramel {
+                caramelRows
             }
         } header: {
             Text("Voice")
@@ -333,6 +344,137 @@ struct SettingsView: View {
         } catch {
             edgeError = "Preview failed: \(error.localizedDescription)"
             edgePreviewState = .idle
+        }
+    }
+
+    // MARK: Caramel 2
+
+    @ViewBuilder
+    private var caramelRows: some View {
+        Picker("Voice", selection: $vm.caramelVoice) {
+            ForEach(CaramelVoice.allCases) { voice in
+                Text(voice.displayName).tag(voice.rawValue)
+            }
+        }
+        .onChange(of: vm.caramelVoice) { _, _ in
+            vm.save()
+            stopCaramelPreview()
+        }
+
+        Button {
+            Task { await toggleCaramelPreview() }
+        } label: {
+            switch caramelPreviewState {
+            case .idle:      Label("Preview Voice", systemImage: "play.circle")
+            case .rendering: Label("Rendering…", systemImage: "hourglass")
+            case .playing:   Label("Stop Preview", systemImage: "stop.circle")
+            }
+        }
+        .buttonStyle(.bordered)
+        .disabled(!caramelInstalled || caramelBusy || caramelPreviewState == .rendering)
+
+        LabeledContent("Model") {
+            HStack(spacing: 4) {
+                Image(systemName: caramelInstalled ? "checkmark.circle.fill" : "arrow.down.circle")
+                    .foregroundStyle(caramelInstalled ? Color.green : Color.secondary)
+                Text(caramelInstalled ? "Installed" : "Not Installed")
+            }
+        }
+
+        if caramelBusy {
+            HStack(spacing: 12) {
+                ProgressView(value: caramelProgress)
+                Text("\(Int(caramelProgress * 100))%")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        if let caramelError {
+            Text(caramelError).font(.caption).foregroundStyle(.red)
+        }
+
+        if !caramelInstalled {
+            Button("Download Model (1.37 GB)") {
+                Task { await downloadCaramelModel() }
+            }
+            .buttonStyle(.bordered)
+            .disabled(caramelBusy)
+        }
+
+        if caramelInstalled {
+            Button("Remove Model", role: .destructive) {
+                Task { await removeCaramelModel() }
+            }
+            .buttonStyle(.bordered)
+            .disabled(caramelBusy)
+        }
+    }
+
+    private func downloadCaramelModel() async {
+        stopCaramelPreview()
+        caramelBusy = true
+        caramelError = nil
+        caramelProgress = 0
+        do {
+            try await djVoice.prepareCaramelModel { p in
+                Task { @MainActor in caramelProgress = p }
+            }
+            caramelInstalled = djVoice.isCaramelModelInstalled
+        } catch {
+            caramelError = error.localizedDescription
+        }
+        caramelBusy = false
+    }
+
+    private func removeCaramelModel() async {
+        stopCaramelPreview()
+        caramelBusy = true
+        caramelError = nil
+        do {
+            try await djVoice.removeCaramelModel()
+            caramelInstalled = djVoice.isCaramelModelInstalled
+        } catch {
+            caramelError = error.localizedDescription
+        }
+        caramelBusy = false
+    }
+
+    private func stopCaramelPreview() {
+        caramelPreviewPlayer?.stop()
+        caramelPreviewPlayer = nil
+        if caramelPreviewState == .playing { caramelPreviewState = .idle }
+    }
+
+    private func toggleCaramelPreview() async {
+        switch caramelPreviewState {
+        case .idle:      await startCaramelPreview()
+        case .rendering: return
+        case .playing:   stopCaramelPreview()
+        }
+    }
+
+    private func startCaramelPreview() async {
+        caramelPreviewState = .rendering
+        caramelError = nil
+        let sample = "Hey, this is your DJ checking in. Coming up next, another great track."
+        do {
+            let url = try await djVoice.renderCaramelSample(script: sample, voiceIdentifier: vm.caramelVoice)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.prepareToPlay()
+            caramelPreviewPlayer = player
+            caramelPreviewState = .playing
+            player.play()
+            let duration = player.duration
+            try? await Task.sleep(for: .seconds(duration + 0.15))
+            if caramelPreviewPlayer === player {
+                caramelPreviewPlayer = nil
+                caramelPreviewState = .idle
+            }
+        } catch {
+            caramelError = error.localizedDescription
+            caramelPreviewPlayer = nil
+            caramelPreviewState = .idle
         }
     }
 
@@ -583,6 +725,8 @@ struct SettingsView: View {
             Text("Runs fully on-device on the CPU through ONNX Runtime — bypasses Apple's ML stack and speech server entirely, which is what survives iOS 26/27 betas. First use downloads a ~146 MB int8 Kokoro model; every render after is local. American English only.")
         case .edgeTTS:
             Text("Microsoft's free neural voices over the network — no API key, no account. Renders in about a second; when the network is gone Patter falls back to the local Kokoro CPU engine automatically.")
+        case .caramel:
+            Text("Runs fully on-device through MLX — Cloudy's open-source Caramel 2 voice model. Natural English speech with two voices, no API key, no network at render time. Download the 1.37 GB model above before using it; until then Patter falls back to another voice. English only.")
         }
     }
 

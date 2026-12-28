@@ -122,6 +122,11 @@ struct PreferencesWizardView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
+            } else if settings.ttsProvider == .caramel {
+                Text("Caramel 2 needs a one-time 1.37 GB download in Settings → Voice before the DJ can use it. Until then Patter falls back to another voice.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
             }
 
             Text("All of this is editable in Settings later.")
@@ -158,6 +163,13 @@ struct PreferencesWizardView: View {
         case .kokoro, .sherpaKokoro, .edgeTTS:
             Picker("Voice", selection: $settings.kokoroVoice) {
                 ForEach(KokoroVoice.allCases) { voice in
+                    Text(voice.displayName).tag(voice.rawValue)
+                }
+            }
+            .labelsHidden()
+        case .caramel:
+            Picker("Voice", selection: $settings.caramelVoice) {
+                ForEach(CaramelVoice.allCases) { voice in
                     Text(voice.displayName).tag(voice.rawValue)
                 }
             }

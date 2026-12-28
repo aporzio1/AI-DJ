@@ -40,7 +40,8 @@ The `patter-pm` subagent owns that tracker. Consult it BEFORE surfacing non-triv
 
 ## Dependencies
 
-- **FluidAudio** (SPM, pinned `0.13.5`) — on-device Kokoro TTS via CoreML, one of the pluggable `DJVoiceRouter` providers alongside AVSpeechSynthesizer (system) and OpenAI cloud TTS.
+- **FluidAudio** (SPM, pinned `0.13.5`) — on-device Kokoro TTS via CoreML, one of the pluggable `DJVoiceRouter` providers alongside AVSpeechSynthesizer (system), OpenAI cloud TTS, Edge Neural, Kokoro CPU (sherpa-onnx), and Caramel 2 (MLX).
+- **mlx-swift** (SPM, pinned `0.33.1`, product `MLX`) — runs Cloudy's Caramel 2 voice model on-device in `Patter/Services/Caramel/`. Weights are `ThinkOff/Caramel-2-8bit-iPhone` (1.37 GB, downloaded from Settings; English only, two voices). MLX is used for this voice provider only — the DJ brain stays on Foundation Models.
 
 ## Build Gotchas
 
@@ -54,7 +55,7 @@ The `patter-pm` subagent owns that tracker. Consult it BEFORE surfacing non-triv
 - Bundle ID: `com.andrewporzio.patter`
 - Targets: iOS 26.0, macOS 26.0 (Apple Silicon only)
 - Swift 6.0 strict concurrency
-- No Spotify, no MLX. Talk-over handoff shipped: the upcoming track can start
+- No Spotify. MLX Swift is used only by the Caramel 2 voice provider (not for the DJ brain). Talk-over handoff shipped: the upcoming track can start
   under the tail of the DJ's voice (`DJSegment.overlapStart`, armed by Producer
   from real rendered audio length; `PlaybackCoordinator.playSegment` rides the
   intro instead of dead-air). `Producer.Config.talkOverTail` (default 1.8s, 0 = off).
